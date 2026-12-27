@@ -1,173 +1,202 @@
 # Voice AI Agent
 
-Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5), LangGraph (6), MongoDB logs and LangSmith (7).**
+A small AI agent system for a home appliance repair service. It calls tomorrow's
+10 customers, confirms each visit, collects details in Hindi, English or Hinglish,
+and builds the technician schedule. Unclear and urgent cases go to a human.
+It is a **text simulation with mock data only**: no real phone calls.
 
-## Run everything
+**The main idea:** the LLM only *understands language*. Plain Python rules make every
+*decision*, so the results are predictable, testable and easy to explain.
 
-```powershell
-python -m app.run_all              # 10 scripted customers, fake LLM; changes are undone
-python -m app.run_all --ask        # the same, but you make the human choices
-python -m app.run_all --real-llm   # the same, with real Gemini (about 12 calls)
-python -m app.run_all --save       # WARNING: resets the mock data, then saves the results
-python -m app.show_logs            # one MongoDB document, and the cases sent to a human
-```
+## Submission items
+
+| Item | Where |
+|---|---|
+| Demo video (3 minutes) | _Link to be added_ |
+| Flow diagram | [docs/flow_diagram.png](docs/flow_diagram.png) and [Mermaid text](docs/flow_diagram.mmd) |
+| Integration design (one page) | [docs/integration_design.md](docs/integration_design.md) and [PDF](docs/integration_design.pdf) |
+| Results for the 8 test cases | [docs/test_results.md](docs/test_results.md) |
+| Two LangSmith traces | [docs/langsmith_traces.md](docs/langsmith_traces.md) |
+| 10 fine-tuning samples (JSONL) | [data/fine_tuning.jsonl](data/fine_tuning.jsonl) |
+| FAQ and price list | [data/faq.json](data/faq.json) |
+| Table schema | [sql/schema.sql](sql/schema.sql) |
+
+## Flow
 
 ![Flow diagram](docs/flow_diagram.png)
 
-The same diagram as text: [docs/flow_diagram.mmd](docs/flow_diagram.mmd)
+| Step | File | What it does |
+|---|---|---|
+| Calling agent | `app/calling_agent.py` | The 1/2/3 menu. Saves every reply, including no answer and wrong key |
+| Detail agent | `app/detail_agent.py` | Asks for the problem, landmark and slot. Gemini turns replies into JSON |
+| RAG | `app/rag.py` | ChromaDB finds FAQ entries, Gemini picks one, Python gives its written answer. Gemini never writes a price |
+| Danger and "do not call" words | `app/keywords.py` | Work even if Gemini is down |
+| Decision agent | `app/decision_agent.py` | Keeps, frees or sends to a human, with a one-line reason. Fills free slots from the waiting list, longest waiting first |
+| Graph | `app/graph.py` | LangGraph state, conditional routing, and one `interrupt()` for all human cases |
 
-## Setup (Windows PowerShell)
+## Setup
 
-Needs Docker Desktop and a Python 3.11 conda environment.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running),
+Python 3.11 and about 3 GB of disk space. Ports 5432 and 27017 must be free.
+On a Mac, PyTorch needs Apple silicon and macOS 14 or newer.
+
+**Windows (PowerShell)**
 
 ```powershell
-conda activate voice-agent
+git clone https://github.com/dhairyapathak2005-cmyk/voice-ai-agent.git
+cd voice-ai-agent
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # then add your keys
+Copy-Item .env.example .env
 docker compose up -d --wait
-python -m app.setup_db    # WARNING: resets the tables to the mock data
-python -m app.show_db     # counts, schedule, double-booking attempt
-python -m pytest -v
+python -m app.setup_db
 ```
 
-`docker compose down` stops the databases and keeps the data.
+If activating is blocked, first run `Set-ExecutionPolicy -Scope Process RemoteSigned`.
+With conda, use `conda create -n voice-agent python=3.11` and `conda activate voice-agent`
+instead of the two venv lines.
 
-## No double booking
+**Mac or Linux**
 
-`schedule` has a partial unique index on technician + date + slot, for rows
-where the status is `booked`. PostgreSQL itself rejects a second booking.
-Cancelled rows stay as history and do not block the slot.
-
-## Calling agent
-
-Plain Python, no LLM. It speaks Hindi or English, based on the customer.
-
-```powershell
-python -m app.demo_calls       # scripted calls; changes are undone at the end
-python -m app.calling_agent 1  # you play the customer of visit 1; saves for real
-python -m app.calling_agent    # calls every pending visit
+```bash
+git clone https://github.com/dhairyapathak2005-cmyk/voice-ai-agent.git
+cd voice-ai-agent
+python3.11 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+docker compose up -d --wait
+python -m app.setup_db
 ```
 
-When typing, press Enter on an empty line for "no answer".
+**Keys (optional).** The fake LLM and the tests need no keys. For real Gemini or
+LangSmith, put your keys in `.env`. `LANGSMITH_ENDPOINT` depends on your LangSmith region:
+the example is for AWS US. For the default US region, delete that line. A wrong region
+gives "403 Forbidden", even if the key is correct.
 
-| Customer | Visit status | Slot | Next step |
-|---|---|---|---|
-| Presses 1 | confirmed | kept | detail agent |
-| Presses 2 | cancelled | freed | decision agent |
-| Presses 3 | pending, until a new slot is agreed | kept | detail agent |
-| Wrong key 3 times (menu repeated twice) | needs_human | kept | human |
-| No answer twice | unconfirmed | kept | human |
-| Marked do_not_call | needs_human | kept | human, no call made |
+## Run
 
-Every reply is one row in `call_responses`.
-
-## Detail agent
-
-Collects the problem, landmark and time slot in Hindi, English or Hinglish.
-Gemini (through LangChain) only turns each reply into JSON. Python rules decide.
-
-```powershell
-python -m app.talk 1           # you play the customer; saves for real
-python -m app.demo_details     # scripted calls with real Gemini; changes are undone
-python -m pytest               # fake LLM, uses no quota
-python -m pytest -m real_llm   # one real Gemini call
+```
+python -m app.run_all                 # 10 scripted customers, fake LLM; changes are undone
+python -m app.run_all --ask           # the same, but you make the human choices
+python -m app.run_all --real-llm      # the same, with real Gemini (about 12 calls)
+python -m app.run_all --save          # WARNING: resets the mock data, then saves the results
+python -m app.show_db                 # counts, tomorrow's schedule, a rejected double booking
+python -m app.show_logs               # after --save: one MongoDB document and the human cases
+python -m app.talk 1                  # you play the customer of visit 1 (needs a Gemini key)
 ```
 
-| Customer | What happens |
+| More | Command |
 |---|---|
-| Vague time | Offers the free slots once, then a human |
-| Slot is full | Says so and offers the free slots |
-| "I will not be home" | Frees the slot and offers other free slots |
-| Burning smell, smoke, spark, shock | Safety message, `is_urgent` is set, human |
-| "Do not call me again" | Sets `do_not_call`; a human decides about the visit |
-| Asks a question | Answers from the FAQ, or a human if it is not there (or after 5 questions) |
-| LLM fails twice | Human (a rate limit waits up to 40 seconds before the retry) |
+| Tests, no keys needed | `python -m pytest` |
+| Tests with real Gemini | `python -m pytest -m real_llm` |
+| Write the 8-case results again | `python -m app.make_test_results --real-llm` |
+| Send a run to LangSmith | `python -m app.run_all --real-llm --trace` |
+| Failure demo: error, retry, human | `python -m app.run_all --fail-demo` |
+| Reset the mock data | `python -m app.setup_db` |
+| Stop the databases, keep the data | `docker compose down` |
 
-The model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `.env` to change it.
-`data/fine_tuning.jsonl` has 10 sample training examples in the same JSON format.
-
-## RAG: answering questions
-
-`data/faq.json` has 15 entries, each with the question in English, Hindi and
-Hinglish and a written answer in English and Hindi. It has the visit charge,
-but no total repair cost, because that depends on the fault.
-
-1. **Search:** a small multilingual model turns the question into numbers, and
-   ChromaDB finds the 3 closest entries.
-2. **Choose:** Gemini picks the one entry that answers the question, or none.
-3. **Answer:** Python reads out that entry's written answer in the customer's
-   language. If there is none, it says so and sends the customer to a human.
-
-Gemini never writes the answer itself, so it cannot invent a price.
-
-If there is a D: drive, the search model (about 0.5 GB) is saved in
-`D:\ai-cache\huggingface`; otherwise in the default Hugging Face folder.
-
-```powershell
-python -m app.demo_details --questions   # real Gemini; changes are undone
-```
-
-## Decision agent
-
-Plain Python rules, no LLM. Run it once, after all the calls are finished.
-
-```powershell
-python -m app.decision_agent   # decides, saves and prints for real
-python -m app.demo_decision    # 10 scripted calls, then decides twice; no quota, changes are undone
-```
-
-| Visit | Decision |
-|---|---|
-| Urgent | `human`, at the top of the list; slot kept |
-| Cancelled | `free` |
-| do_not_call, no answer, unclear, unknown question, LLM failure, unfinished call | `human`; slot kept if there is one |
-| Confirmed or rescheduled, with a slot | `keep` |
-
-Then the free slots are filled from the waiting list, longest waiting first.
-A customer with no preferred slot takes one that nobody else waiting wants, if possible.
-The new visit stays `pending`, because that customer has not been called yet.
-
-Everything happens in one transaction, and only one run can happen at a time.
-Running it again gives the same result.
-
-## LangGraph
-
-`app/graph.py` joins the agents. Each node calls an existing agent function.
-
-- **State** holds simple data only: visits still to call, current visit, results,
-  human queue, human choices and final schedule. Database connections, phones and
-  LLMs are passed to `build_graph()` instead.
-- **Routing** uses conditional edges, for example only "confirm" and "reschedule"
-  go to the detail agent.
-- **Human handoff:** `interrupt()` pauses the graph once, with all human cases
-  together, urgent first. The human can `keep` the slot, `free` it, or leave it for a
-  `callback`. The node restarts when it resumes, so it writes nothing to the database.
-- **Errors:** if one call fails, that customer goes to a human and the others continue.
-
-After changing the graph, run `python -m app.draw_graph` to update the Mermaid text.
+The first run with RAG downloads a search model (about 0.5 GB).
 
 ## Which database holds what, and why
 
-| Database | Data | Why |
+| Data | Database | Why it belongs there |
 |---|---|---|
-| PostgreSQL | Customers, visits, technicians, waiting list, call responses, schedule | Fixed columns that are linked to each other. Transactions and unique indexes stop double bookings. |
-| MongoDB | `calls`: transcript and extracted JSON. `decisions`: every agent and human decision with its reason. | Each call has a different length and shape, so one flexible document per call fits better than many tables. |
+| Customers, technicians, visits, waiting list | PostgreSQL | Fixed columns, linked to each other. Foreign keys stop a visit without a customer |
+| Schedule | PostgreSQL | Needs unique indexes and transactions, so a slot cannot be booked twice |
+| Call responses (key pressed, no answer) | PostgreSQL | Small rows of the same shape, linked to a visit and easy to count |
+| Call transcripts | MongoDB | Every call has a different length. One document holds the whole conversation |
+| Extracted JSON | MongoDB | Already JSON, and its fields may change when the prompt changes |
+| Agent decision logs | MongoDB | Only added, never changed. Each agent can log different fields |
 
-Every MongoDB document has a `run_id`. If MongoDB is down, the program prints one
-warning and the calls continue. Runs without `--save` write nothing to MongoDB.
+If MongoDB is down, the program prints one warning and the calls continue.
 
-## LangSmith
+## Table schema
 
-Tracing is off unless you add `--trace`. Only the scripted mock customers can be traced.
+The full version, with all checks, is in [sql/schema.sql](sql/schema.sql).
 
-`LANGSMITH_ENDPOINT` in `.env` depends on the region of your LangSmith account.
-For AWS US it is `https://aws.api.smith.langchain.com`. For the default US region,
-leave it out. A wrong region gives "403 Forbidden", even if the key is correct.
+| Table | Columns |
+|---|---|
+| `customers` | id, name, phone (unique), language, address, do_not_call |
+| `technicians` | id, name |
+| `visits` | id, customer_id → customers, appliance, problem, landmark, is_urgent, status, human_reason, human_choice, decision, decision_reason |
+| `schedule` | id, technician_id → technicians, visit_id → visits, visit_date, slot, status, reason |
+| `waiting_list` | id, customer_id → customers, appliance, problem, preferred_slot, status, added_at, visit_id → visits, decision_reason |
+| `call_responses` | id, visit_id → visits, attempt, response_type, raw_input, created_at |
 
-```powershell
-python -m app.run_all --real-llm --trace    # the whole graph with real Gemini
-python -m app.run_all --fail-demo --trace   # invalid model name: error, retry, then a human
+### Tomorrow's schedule by technician
+
+`python -m app.show_db` runs this query, from [sql/tomorrow_schedule.sql](sql/tomorrow_schedule.sql):
+
+```sql
+SELECT t.name AS technician, s.slot, c.name AS customer, v.appliance, v.status AS visit_status
+FROM schedule s
+JOIN technicians t ON t.id = s.technician_id
+JOIN visits v      ON v.id = s.visit_id
+JOIN customers c   ON c.id = v.customer_id
+WHERE s.visit_date = CURRENT_DATE + 1
+  AND s.status = 'booked'
+ORDER BY t.id, array_position(ARRAY['9-11', '11-1', '2-4', '4-6'], s.slot);
 ```
 
-The two shared traces: [docs/langsmith_traces.md](docs/langsmith_traces.md)
+### How double booking is prevented
+
+```sql
+CREATE UNIQUE INDEX one_booking_per_technician_slot
+    ON schedule (technician_id, visit_date, slot)
+    WHERE status = 'booked';
+```
+
+PostgreSQL itself rejects a second booking, so even a bug in the Python code cannot
+double-book. The index only looks at `booked` rows, so a cancelled slot can be used again.
+A second index stops one visit from being booked in two places. The tests are in
+[tests/test_database.py](tests/test_database.py).
+
+## MongoDB
+
+There are two collections, `calls` and `decisions`. Every document has a `run_id`.
+One saved call (the transcript is shortened here):
+
+```json
+{
+  "run_id": "20261227-183944-8c88",
+  "visit_id": 1,
+  "outcome": "completed",
+  "next_step": "decision_agent",
+  "reason": "All details collected; slot 9-11.",
+  "extracted": [
+    {
+      "problem": "Machine not draining", "landmark": "Hanuman Mandir", "preferred_slot": "9-11",
+      "language": "hinglish", "intent": "give_details", "question": null,
+      "is_urgent": false, "needs_clarification": false
+    }
+  ],
+  "transcript": [
+    {"speaker": "customer", "text": "1"},
+    {"speaker": "agent", "text": "धन्यवाद। कल (9-11) की आपकी विज़िट कन्फ़र्म हो गई है।"},
+    {"speaker": "customer", "text": "Machine paani nahi nikal rahi, Hanuman mandir ke paas, 9-11 theek hai"}
+  ],
+  "saved_at": "2026-12-27 13:09:44"
+}
+```
+
+Cases sent to a human (`python -m app.show_logs` runs this for the latest run):
+
+```js
+db.decisions.find({ run_id: "20261227-183944-8c88", agent: "decision_agent", decision: "human" })
+```
+
+## Known limits
+
+- Text simulation only: no phone line, speech recognition or voice.
+- It only plans tomorrow. "Come next week" goes to a human.
+- Danger words are cautious: "there is no smoke" also goes to a human.
+- Waiting-list customers are booked but not called yet, so their visits stay `pending`.
+- The pause for the human is kept in memory. Closing the program during it loses that run.
+- Gemini's free quota is small. If it fails twice, the customer goes to a human.
+- Tests need the Docker databases to be running.
+
+## AI tools
+
+AI coding tools (Claude Code) were used to build this project.

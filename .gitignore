@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 # The assignment PDF is the company's document
 *.pdf
+!docs/integration_design.pdf

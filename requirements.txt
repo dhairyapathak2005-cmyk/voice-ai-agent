@@ -1,6 +1,7 @@
-# CPU-only PyTorch, which is much smaller than the default
+# Windows and Linux: CPU-only PyTorch, which is much smaller. Mac: the normal version.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.16.0+cpu
+torch==2.16.0+cpu ; sys_platform != "darwin"
+torch==2.16.0 ; sys_platform == "darwin"
 sentence-transformers==6.3.0
 chromadb==1.5.9
 langchain-core==1.9.7

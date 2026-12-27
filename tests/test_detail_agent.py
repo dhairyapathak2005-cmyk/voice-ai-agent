@@ -297,6 +297,8 @@ def test_fine_tuning_examples_match_our_json_format():
     path = Path(__file__).parent.parent / "data" / "fine_tuning.jsonl"
     examples = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert len(examples) == 10
+    languages = [example["output"]["language"] for example in examples]
+    assert {language: languages.count(language) for language in languages} == {"en": 4, "hi": 3, "hinglish": 3}
     for example in examples:
         assert CallDetails(**example["output"]).model_dump() == example["output"]
 

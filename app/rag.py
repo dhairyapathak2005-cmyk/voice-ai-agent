@@ -8,9 +8,12 @@ import os
 from pathlib import Path
 from typing import Optional
 
-# Must be set before sentence_transformers is imported. Keeps the model off the C: drive.
-if Path("D:/").exists():
-    os.environ["HF_HOME"] = "D:/ai-cache/huggingface"
+# Where the search model is saved. Must be set before sentence_transformers is imported.
+# The author's computer keeps it on D:. On any other computer this folder does not exist,
+# so the normal Hugging Face folder is used. You can also set HF_HOME yourself.
+AUTHOR_MODEL_FOLDER = Path("D:/ai-cache/huggingface")
+if AUTHOR_MODEL_FOLDER.exists():
+    os.environ.setdefault("HF_HOME", str(AUTHOR_MODEL_FOLDER))
 
 import chromadb
 from langchain_core.prompts import ChatPromptTemplate
