@@ -40,7 +40,7 @@ class PreparedLLM:
     def __init__(self, answers):
         self.answers = list(answers)
 
-    def invoke(self, _):
+    def invoke(self, _, config=None):
         return self.answers.pop(0)
 
 

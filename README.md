@@ -1,7 +1,7 @@
 # Voice AI Agent
 
 Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5), LangGraph (6).**
+Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5), LangGraph (6), MongoDB logs and LangSmith (7).**
 
 ## Run everything
 
@@ -10,6 +10,7 @@ python -m app.run_all              # 10 scripted customers, fake LLM; changes ar
 python -m app.run_all --ask        # the same, but you make the human choices
 python -m app.run_all --real-llm   # the same, with real Gemini (about 12 calls)
 python -m app.run_all --save       # WARNING: resets the mock data, then saves the results
+python -m app.show_logs            # one MongoDB document, and the cases sent to a human
 ```
 
 ![Flow diagram](docs/flow_diagram.png)
@@ -145,3 +146,22 @@ Running it again gives the same result.
 - **Errors:** if one call fails, that customer goes to a human and the others continue.
 
 After changing the graph, run `python -m app.draw_graph` to update the Mermaid text.
+
+## Which database holds what, and why
+
+| Database | Data | Why |
+|---|---|---|
+| PostgreSQL | Customers, visits, technicians, waiting list, call responses, schedule | Fixed columns that are linked to each other. Transactions and unique indexes stop double bookings. |
+| MongoDB | `calls`: transcript and extracted JSON. `decisions`: every agent and human decision with its reason. | Each call has a different length and shape, so one flexible document per call fits better than many tables. |
+
+Every MongoDB document has a `run_id`. If MongoDB is down, the program prints one
+warning and the calls continue. Runs without `--save` write nothing to MongoDB.
+
+## LangSmith
+
+Tracing is off unless you add `--trace`. Only the scripted mock customers can be traced.
+
+```powershell
+python -m app.run_all --real-llm --trace    # the whole graph with real Gemini
+python -m app.run_all --fail-demo --trace   # invalid model name: error, retry, then a human
+```

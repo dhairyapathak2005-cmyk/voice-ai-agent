@@ -3,7 +3,7 @@
 Each test rebuilds the mock data inside a transaction and then undoes it,
 so running the tests never changes your saved data.
 """
-import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -27,5 +27,6 @@ def waits(request, monkeypatch):
     """Fake-LLM tests never really wait. They record how long they would have waited."""
     recorded = []
     if "real_llm" not in request.keywords:
-        monkeypatch.setattr(time, "sleep", recorded.append)
+        # Only in app.llm: the MongoDB driver needs the real time.sleep
+        monkeypatch.setattr("app.llm.time", SimpleNamespace(sleep=recorded.append))
     return recorded

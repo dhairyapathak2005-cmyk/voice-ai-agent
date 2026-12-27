@@ -25,7 +25,7 @@ class FakeChooser:
         self.entry_id = entry_id
         self.error = error
 
-    def invoke(self, _):
+    def invoke(self, _, config=None):
         if self.error:
             raise self.error
         return FaqChoice(entry_id=self.entry_id)

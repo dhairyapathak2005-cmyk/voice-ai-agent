@@ -22,7 +22,7 @@ class FakeLLM:
         self.answers = list(answers)
         self.calls = 0
 
-    def invoke(self, _):
+    def invoke(self, _, config=None):
         self.calls += 1
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):

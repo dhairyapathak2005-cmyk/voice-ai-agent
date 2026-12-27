@@ -11,7 +11,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 
 load_dotenv()
-os.environ["LANGSMITH_TRACING"] = "false"  # tracing stays off until Stage 7
+os.environ["LANGSMITH_TRACING"] = "false"  # off, unless app/tracing.py turns it on for one run
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MAX_WAIT_SECONDS = 40
@@ -59,14 +59,14 @@ Intent:
 ])
 
 
-def make_chain(prompt, schema):
+def make_chain(prompt, schema, model=MODEL):
     """prompt -> Gemini -> schema. ask_llm() does the single retry, so LangChain's is off."""
-    model = ChatGoogleGenerativeAI(model=MODEL, timeout=30, max_retries=0)
-    return prompt | model.with_structured_output(schema)
+    llm = ChatGoogleGenerativeAI(model=model, timeout=30, max_retries=0)
+    return prompt | llm.with_structured_output(schema)
 
 
-def make_extractor():
-    return make_chain(PROMPT, CallDetails)
+def make_extractor(model=MODEL):
+    return make_chain(PROMPT, CallDetails, model)
 
 
 def suggested_wait(error):
@@ -81,12 +81,12 @@ def suggested_wait(error):
     return min(seconds, MAX_WAIT_SECONDS)
 
 
-def ask_llm(chain, inputs):
-    """Run a chain, with one retry. Returns None if both tries fail."""
+def ask_llm(chain, inputs, name):
+    """Run a chain, with one retry. Returns None if both tries fail. The name is shown in LangSmith."""
     for attempt in (1, 2):
         wait = 0
         try:
-            answer = chain.invoke(inputs)
+            answer = chain.invoke(inputs, config={"run_name": f"{name}, try {attempt}"})
             if answer is not None:
                 return answer
             print(f"  [LLM try {attempt} returned nothing]")

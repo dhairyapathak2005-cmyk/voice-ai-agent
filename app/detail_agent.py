@@ -55,7 +55,7 @@ class DetailResult:
 
 def extract(extractor, question, reply):
     """Turn a reply into CallDetails. Returns None if the LLM failed twice."""
-    details = ask_llm(extractor, {"question": question, "reply": reply})
+    details = ask_llm(extractor, {"question": question, "reply": reply}, "Read the reply")
     if details is not None and re.search(r"[\u0900-\u097F]", reply):
         details.language = "hi"  # Devanagari script is always Hindi
     return details

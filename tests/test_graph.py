@@ -153,7 +153,10 @@ def empty_database(monkeypatch):
     admin.execute("DROP DATABASE IF EXISTS run_all_test")
     admin.execute("CREATE DATABASE run_all_test")
     monkeypatch.setattr(db, "POSTGRES_URL", db.POSTGRES_URL.rsplit("/", 1)[0] + "/run_all_test")
+    monkeypatch.setattr(db, "MONGO_DATABASE", "run_all_test")
     yield
+    with db.connect_mongo() as client:
+        client.drop_database("run_all_test")
     admin.execute("DROP DATABASE run_all_test")
     admin.close()
 
@@ -168,3 +171,6 @@ def test_run_all_saves_only_when_asked(empty_database, monkeypatch, arguments, s
         assert tables_exist == saved
         if saved:
             assert conn.execute("SELECT count(*) FROM call_responses").fetchone()[0] == 25
+    with db.connect_mongo() as client:
+        assert client["run_all_test"].calls.count_documents({}) == (10 if saved else 0)
+        assert (client["run_all_test"].decisions.count_documents({}) > 0) == saved

@@ -14,6 +14,7 @@ if Path("D:/").exists():
 
 import chromadb
 from langchain_core.prompts import ChatPromptTemplate
+from langsmith import traceable
 from pydantic import BaseModel, Field
 from sentence_transformers import SentenceTransformer
 
@@ -54,6 +55,7 @@ class FaqSearch:
             embeddings=self.model.encode([question for _, question in rows]).tolist(),
         )
 
+    @traceable(run_type="retriever", name="Search the FAQ")
     def search(self, question, count=3):
         # Up to 3 rows can be the same entry, so fetch enough rows for `count` different ones.
         found = self.collection.query(
@@ -72,7 +74,7 @@ class Faq:
         """Return (answer, reason). The answer is None if a human must answer."""
         entries = self.search.search(question)
         listed = "\n".join(f"{entry['id']}: {entry['questions'][0]} {entry['answer_en']}" for entry in entries)
-        choice = ask_llm(self.chooser, {"entries": listed, "question": question})
+        choice = ask_llm(self.chooser, {"entries": listed, "question": question}, "Choose the FAQ entry")
         if choice is None:
             return None, "LLM failed twice while answering a question."
         for entry in entries:

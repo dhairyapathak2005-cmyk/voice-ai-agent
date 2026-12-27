@@ -8,6 +8,7 @@ Run: python -m app.decision_agent
 import sys
 
 from app.db import connect_postgres
+from app.logs import MongoLog, new_run_id
 from app.visits import free_places, free_slot
 
 
@@ -196,6 +197,20 @@ def get_report(conn):
     return schedule, humans, waiting
 
 
+def get_decisions(conn):
+    """Every decision with its reason, for the MongoDB log. Urgent first."""
+    rows = conn.execute(
+        """
+        SELECT v.id, c.name, v.decision, v.decision_reason
+        FROM visits v JOIN customers c ON c.id = v.customer_id
+        WHERE EXISTS (SELECT 1 FROM schedule WHERE visit_id = v.id AND visit_date = CURRENT_DATE + 1)
+        ORDER BY v.is_urgent DESC, v.id
+        """
+    ).fetchall()
+    rows += [(None, name, "wait", reason) for name, _, reason in get_report(conn)[2]]
+    return [dict(zip(("visit_id", "customer", "decision", "reason"), row)) for row in rows]
+
+
 def print_report(conn):
     schedule, humans, waiting = get_report(conn)
     print("\nTOMORROW'S FINAL SCHEDULE")
@@ -223,6 +238,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     with connect_postgres() as conn:
         run_decisions(conn)
+        conn.commit()
+        MongoLog(new_run_id()).save_decisions("decision_agent", get_decisions(conn))
         print_report(conn)
 
 

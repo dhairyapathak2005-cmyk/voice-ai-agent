@@ -55,7 +55,7 @@ HUMAN_CHOICES = {7: "keep", 9: "free", 10: "keep"}
 class FakeLLM:
     """Looks up the prepared answer for a reply."""
 
-    def invoke(self, inputs):
+    def invoke(self, inputs, config=None):
         return PREPARED_ANSWERS[inputs["reply"]].model_copy()
 
 
