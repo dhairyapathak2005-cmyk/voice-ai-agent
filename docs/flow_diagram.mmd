@@ -1,0 +1,29 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	load_next_visit(load_next_visit)
+	calling_agent(calling_agent)
+	detail_agent(detail_agent)
+	save_result(save_result)
+	decision_agent(decision_agent)
+	human_review(human_review)
+	final_schedule(final_schedule)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> load_next_visit;
+	calling_agent -.-> detail_agent;
+	calling_agent -.-> save_result;
+	decision_agent -.-> final_schedule;
+	decision_agent -.-> human_review;
+	detail_agent --> save_result;
+	human_review --> final_schedule;
+	load_next_visit -.-> calling_agent;
+	load_next_visit -.-> decision_agent;
+	save_result --> load_next_visit;
+	final_schedule --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

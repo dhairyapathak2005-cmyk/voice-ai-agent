@@ -1,7 +1,20 @@
 # Voice AI Agent
 
 Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5).**
+Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5), LangGraph (6).**
+
+## Run everything
+
+```powershell
+python -m app.run_all              # 10 scripted customers, fake LLM; changes are undone
+python -m app.run_all --ask        # the same, but you make the human choices
+python -m app.run_all --real-llm   # the same, with real Gemini (about 12 calls)
+python -m app.run_all --save       # WARNING: resets the mock data, then saves the results
+```
+
+![Flow diagram](docs/flow_diagram.png)
+
+The same diagram as text: [docs/flow_diagram.mmd](docs/flow_diagram.mmd)
 
 ## Setup (Windows PowerShell)
 
@@ -116,3 +129,19 @@ The new visit stays `pending`, because that customer has not been called yet.
 
 Everything happens in one transaction, and only one run can happen at a time.
 Running it again gives the same result.
+
+## LangGraph
+
+`app/graph.py` joins the agents. Each node calls an existing agent function.
+
+- **State** holds simple data only: visits still to call, current visit, results,
+  human queue, human choices and final schedule. Database connections, phones and
+  LLMs are passed to `build_graph()` instead.
+- **Routing** uses conditional edges, for example only "confirm" and "reschedule"
+  go to the detail agent.
+- **Human handoff:** `interrupt()` pauses the graph once, with all human cases
+  together, urgent first. The human can `keep` the slot, `free` it, or leave it for a
+  `callback`. The node restarts when it resumes, so it writes nothing to the database.
+- **Errors:** if one call fails, that customer goes to a human and the others continue.
+
+After changing the graph, run `python -m app.draw_graph` to update the Mermaid text.

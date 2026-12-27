@@ -26,6 +26,7 @@ CREATE TABLE visits (
     status       TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'confirmed', 'unconfirmed', 'cancelled', 'rescheduled', 'needs_human')),
     human_reason     TEXT,  -- why a call ended with a human
+    human_choice     TEXT CHECK (human_choice IN ('keep', 'free', 'callback')),  -- what the human decided
     decision         TEXT CHECK (decision IN ('keep', 'free', 'human')),  -- set by the decision agent
     decision_reason  TEXT
 );

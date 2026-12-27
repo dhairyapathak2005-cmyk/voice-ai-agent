@@ -15,6 +15,14 @@ def decide(visit):
     """Return (decision, reason) for one visit. The first rule that matches wins."""
     slot_note = f"Slot {visit['slot']} is kept." if visit["slot"] else "They have no slot."
 
+    # What a human chose comes before every other rule
+    if visit["human_choice"] == "free":
+        return "free", "Human freed the slot."
+    if visit["human_choice"] == "keep" and visit["slot"] and visit["status"] != "cancelled":
+        return "keep", f"Human kept the {visit['slot']} slot."
+    if visit["human_choice"] == "callback":
+        slot_note += " A human will call back."
+
     if visit["is_urgent"]:
         return "human", f"URGENT safety problem. {slot_note}"
     if visit["status"] == "cancelled":
@@ -37,7 +45,7 @@ def decide(visit):
 def decide_visits(conn):
     rows = conn.execute(
         """
-        SELECT v.id, v.status, v.is_urgent, v.human_reason, c.do_not_call, s.slot, w.decision_reason
+        SELECT v.id, v.status, v.is_urgent, v.human_reason, v.human_choice, c.do_not_call, s.slot, w.decision_reason
         FROM visits v
         JOIN customers c ON c.id = v.customer_id
         LEFT JOIN schedule s ON s.visit_id = v.id AND s.status = 'booked' AND s.visit_date = CURRENT_DATE + 1
@@ -46,12 +54,12 @@ def decide_visits(conn):
         ORDER BY v.id
         """
     ).fetchall()
-    names = ("id", "status", "is_urgent", "human_reason", "do_not_call", "slot", "waiting_reason")
+    names = ("id", "status", "is_urgent", "human_reason", "human_choice", "do_not_call", "slot", "waiting_reason")
     for row in rows:
         visit = dict(zip(names, row))
         decision, reason = decide(visit)
         if decision == "free":
-            free_slot(conn, visit["id"], "Customer cancelled")  # does nothing if it is already free
+            free_slot(conn, visit["id"], reason)  # does nothing if it is already free
         save_decision(conn, visit["id"], decision, reason)
 
 
@@ -133,6 +141,26 @@ def run_decisions(conn):
         conn.execute("SELECT pg_advisory_xact_lock(5)")
         decide_visits(conn)
         fill_from_waiting_list(conn)
+
+
+def apply_human_choices(conn, choices):
+    """Save the human's choices, then decide and refill again. choices: [{"visit_id": 7, "choice": "keep"}]
+
+    "keep" and "free" settle the visit. "callback" leaves it on the human list with its slot.
+    """
+    with conn.transaction():
+        for item in choices:
+            conn.execute(
+                "UPDATE visits SET human_choice = %s WHERE id = %s AND decision = 'human'",
+                (item["choice"], item["visit_id"]),
+            )
+        # A visit that has lost its slot cannot be kept, so it stays with the human.
+        conn.execute(
+            "UPDATE visits v SET status = 'confirmed' WHERE human_choice = 'keep' AND decision = 'human' "
+            "AND EXISTS (SELECT 1 FROM schedule WHERE visit_id = v.id AND status = 'booked')"
+        )
+        conn.execute("UPDATE visits SET status = 'cancelled' WHERE human_choice = 'free' AND decision = 'human'")
+        run_decisions(conn)
 
 
 def get_report(conn):
