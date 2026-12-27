@@ -1,0 +1,152 @@
+[
+  {
+    "id": "visit_charge",
+    "questions": [
+      "How much is the visit charge?",
+      "विज़िट चार्ज कितना है?",
+      "Visit charge kitna hai?"
+    ],
+    "answer_en": "The visit charge is 299 rupees. It covers the visit and checking the appliance only.",
+    "answer_hi": "विज़िट चार्ज 299 रुपये है। इसमें सिर्फ़ आना और मशीन की जाँच शामिल है।"
+  },
+  {
+    "id": "ac_service",
+    "questions": [
+      "How much does AC cleaning service cost?",
+      "एसी की सफ़ाई सर्विस का दाम कितना है?",
+      "AC ki cleaning service ka kitna lagega?"
+    ],
+    "answer_en": "A standard AC cleaning service costs 599 rupees.",
+    "answer_hi": "एसी की सामान्य सफ़ाई सर्विस 599 रुपये की है।"
+  },
+  {
+    "id": "washing_machine_cleaning",
+    "questions": [
+      "How much does washing machine cleaning cost?",
+      "वॉशिंग मशीन की सफ़ाई का दाम कितना है?",
+      "Washing machine ki safai ka kitna lagega?"
+    ],
+    "answer_en": "Washing machine cleaning costs 499 rupees.",
+    "answer_hi": "वॉशिंग मशीन की सफ़ाई 499 रुपये की है।"
+  },
+  {
+    "id": "purifier_filter",
+    "questions": [
+      "How much does a water purifier filter change cost?",
+      "वॉटर प्यूरीफ़ायर का फ़िल्टर बदलने का दाम कितना है?",
+      "Water purifier ka filter change karne ka kitna lagega?"
+    ],
+    "answer_en": "A water purifier filter change costs 799 rupees, including the filter.",
+    "answer_hi": "वॉटर प्यूरीफ़ायर का फ़िल्टर बदलना 799 रुपये का है, फ़िल्टर के साथ।"
+  },
+  {
+    "id": "payment_methods",
+    "questions": [
+      "How can I pay? Do you accept cash, UPI or cards?",
+      "भुगतान कैसे कर सकते हैं? क्या कैश, यूपीआई या कार्ड चलता है?",
+      "Payment kaise karna hai? Cash, UPI ya card chalega?"
+    ],
+    "answer_en": "You can pay by cash, UPI or card after the visit.",
+    "answer_hi": "आप विज़िट के बाद कैश, यूपीआई या कार्ड से भुगतान कर सकते हैं।"
+  },
+  {
+    "id": "repair_warranty",
+    "questions": [
+      "Is there a warranty on the repair?",
+      "क्या रिपेयर पर वारंटी या गारंटी मिलती है?",
+      "Repair par warranty ya guarantee milti hai?"
+    ],
+    "answer_en": "Yes, our repairs have a 30-day warranty.",
+    "answer_hi": "हाँ, हमारी रिपेयर पर 30 दिन की वारंटी मिलती है।"
+  },
+  {
+    "id": "spare_parts",
+    "questions": [
+      "Do you use original spare parts?",
+      "क्या आप ओरिजिनल पार्ट्स लगाते हैं?",
+      "Kya aap original parts lagate hain?"
+    ],
+    "answer_en": "Yes, we use original spare parts.",
+    "answer_hi": "हाँ, हम ओरिजिनल पार्ट्स लगाते हैं।"
+  },
+  {
+    "id": "bill",
+    "questions": [
+      "Will I get a bill or receipt?",
+      "क्या मुझे बिल या रसीद मिलेगी?",
+      "Kya mujhe bill ya receipt milegi?"
+    ],
+    "answer_en": "Yes, you will get a bill by SMS after payment.",
+    "answer_hi": "हाँ, भुगतान के बाद आपको एसएमएस पर बिल मिलेगा।"
+  },
+  {
+    "id": "visit_hours",
+    "questions": [
+      "What are your visiting hours?",
+      "आप किस समय विज़िट करते हैं?",
+      "Aap kis time visit karte hain?"
+    ],
+    "answer_en": "We visit from 9 to 1 and from 2 to 6.",
+    "answer_hi": "हम 9 से 1 बजे और 2 से 6 बजे के बीच विज़िट करते हैं।"
+  },
+  {
+    "id": "visit_duration",
+    "questions": [
+      "How long does a visit take?",
+      "विज़िट में कितना समय लगता है?",
+      "Visit mein kitna time lagta hai?"
+    ],
+    "answer_en": "A visit usually takes about one hour.",
+    "answer_hi": "विज़िट में आम तौर पर लगभग एक घंटा लगता है।"
+  },
+  {
+    "id": "cancel_fee",
+    "questions": [
+      "Is there a fee for cancelling or rescheduling?",
+      "क्या विज़िट रद्द करने या समय बदलने का चार्ज लगता है?",
+      "Cancel ya reschedule karne ka charge lagta hai?"
+    ],
+    "answer_en": "No, cancelling or rescheduling before the visit is free.",
+    "answer_hi": "नहीं, विज़िट से पहले रद्द करना या समय बदलना मुफ़्त है।"
+  },
+  {
+    "id": "technician_id",
+    "questions": [
+      "How will I know the technician is genuine?",
+      "मैं कैसे पहचानूँ कि टेक्नीशियन असली है?",
+      "Technician asli hai kaise pata chalega?"
+    ],
+    "answer_en": "Our technicians carry a company ID card. Please ask to see it.",
+    "answer_hi": "हमारे टेक्नीशियन के पास कंपनी का आईडी कार्ड होता है। कृपया उसे देख लें।"
+  },
+  {
+    "id": "appliances",
+    "questions": [
+      "Which appliances do you repair?",
+      "आप कौन-कौन सी मशीनें ठीक करते हैं?",
+      "Aap kaun kaun si machine repair karte hain?"
+    ],
+    "answer_en": "We repair washing machines, refrigerators, air conditioners, microwaves, water purifiers, geysers, televisions and dishwashers.",
+    "answer_hi": "हम वॉशिंग मशीन, फ़्रिज, एसी, माइक्रोवेव, वॉटर प्यूरीफ़ायर, गीज़र, टीवी और डिशवॉशर ठीक करते हैं।"
+  },
+  {
+    "id": "someone_home",
+    "questions": [
+      "Does someone need to be at home?",
+      "क्या घर पर किसी का होना ज़रूरी है?",
+      "Kya ghar par kisi ka hona zaroori hai?"
+    ],
+    "answer_en": "Yes, an adult should be at home during the visit.",
+    "answer_hi": "हाँ, विज़िट के समय घर पर किसी बड़े का होना ज़रूरी है।"
+  },
+  {
+    "id": "preparation",
+    "questions": [
+      "How should I prepare for the visit?",
+      "विज़िट से पहले क्या तैयारी करनी है?",
+      "Visit se pehle kya taiyari karni hai?"
+    ],
+    "answer_en": "Please empty the appliance and keep the space around it clear.",
+    "answer_hi": "कृपया मशीन खाली कर दें और उसके आस-पास जगह साफ़ रखें।"
+  }
+]

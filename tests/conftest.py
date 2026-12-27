@@ -3,6 +3,8 @@
 Each test rebuilds the mock data inside a transaction and then undoes it,
 so running the tests never changes your saved data.
 """
+import time
+
 import pytest
 
 from app.db import connect_postgres
@@ -18,3 +20,12 @@ def conn():
     finally:
         connection.rollback()
         connection.close()
+
+
+@pytest.fixture(autouse=True)
+def waits(request, monkeypatch):
+    """Fake-LLM tests never really wait. They record how long they would have waited."""
+    recorded = []
+    if "real_llm" not in request.keywords:
+        monkeypatch.setattr(time, "sleep", recorded.append)
+    return recorded

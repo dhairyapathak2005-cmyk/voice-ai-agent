@@ -2,6 +2,7 @@
 All database changes are undone at the end.
 
 Run: python -m app.demo_details
+     python -m app.demo_details --questions   (FAQ questions, about 8 calls)
 """
 import sys
 
@@ -10,6 +11,7 @@ from app.db import connect_postgres
 from app.detail_agent import collect_details
 from app.llm import make_extractor
 from app.phone import ScriptedPhone
+from app.rag import make_faq
 from app.setup_db import rebuild
 
 CALLS = [
@@ -22,18 +24,27 @@ CALLS = [
     ("Case 8: do not call again", 6, ["1", "Do not call me again"]),
 ]
 
+QUESTION_CALLS = [
+    ("Known question in Hindi, then back to the details", 1,
+     ["1", "विज़िट चार्ज कितना है?", "मशीन पानी नहीं निकाल रही, हनुमान मंदिर के पास, 9 से 11 ठीक है"]),
+    ("Question together with details", 2, ["1", "Fridge not cooling, near City Mall. Can I pay by UPI?"]),
+    ("Case 7: repair cost is not in the FAQ", 4, ["1", "How much will the repair cost?"]),
+]
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")  # so Windows can print Hindi
+    calls = QUESTION_CALLS if "--questions" in sys.argv else CALLS
     extractor = make_extractor()
+    faq = make_faq()
     conn = connect_postgres()
     try:
-        for title, visit_id, replies in CALLS:
+        for title, visit_id, replies in calls:
             rebuild(conn)  # fresh mock data, so calls do not affect each other
             print(f"\n{title} - visit {visit_id}")
             phone = ScriptedPhone(replies, show=True)
             result = call_customer(conn, visit_id, phone)
-            result = collect_details(conn, visit_id, phone, extractor, result.outcome == "reschedule")
+            result = collect_details(conn, visit_id, phone, extractor, faq, result.outcome == "reschedule")
             for details in result.extracted:
                 print(f"  JSON:     {details.model_dump_json()}")
             print(f"  Result:   {result.outcome} -> {result.next_step}. {result.reason}")

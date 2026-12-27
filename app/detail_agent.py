@@ -5,8 +5,8 @@ The LLM only turns replies into data. Plain Python rules decide what happens.
 import re
 from dataclasses import dataclass, field
 
-from app.llm import CallDetails
-from app.safety import has_danger
+from app.keywords import has_danger, says_do_not_call
+from app.llm import CallDetails, ask_llm
 from app.visits import free_slot, free_slots, move_visit, save_response, set_status
 
 MESSAGES = {
@@ -21,6 +21,7 @@ MESSAGES = {
         "landmark": "a landmark near your address",
         "done": "Thank you. Our technician will visit tomorrow, {slot}.",
         "human": "Thank you. A team member will contact you about this.",
+        "unknown": "Sorry, I do not have that information. A team member will contact you with the answer.",
         "goodbye": "Understood. We will not call you again. Goodbye.",
         "danger": "This may be dangerous. Please stop using the appliance. If it is safe, switch it off and unplug it. Do not touch it if it gives shocks. If there is a fire, move away and call 112. Our team will contact you urgently.",
     },
@@ -35,6 +36,7 @@ MESSAGES = {
         "landmark": "पते के पास का लैंडमार्क",
         "done": "धन्यवाद। हमारे टेक्नीशियन कल {slot} बजे आएँगे।",
         "human": "धन्यवाद। हमारी टीम इस बारे में आपसे संपर्क करेगी।",
+        "unknown": "माफ़ कीजिए, मेरे पास यह जानकारी नहीं है। हमारी टीम जवाब के साथ आपसे संपर्क करेगी।",
         "goodbye": "ठीक है। हम आपको दोबारा कॉल नहीं करेंगे। नमस्ते।",
         "danger": "यह ख़तरनाक हो सकता है। कृपया मशीन का इस्तेमाल बंद कर दें। अगर सुरक्षित हो, तो उसे बंद करके प्लग निकाल दें। करंट लग रहा हो तो उसे न छुएँ। आग लगी हो तो दूर हट जाएँ और 112 पर कॉल करें। हमारी टीम तुरंत आपसे संपर्क करेगी।",
     },
@@ -50,18 +52,11 @@ class DetailResult:
 
 
 def extract(extractor, question, reply):
-    """Ask the LLM, with one retry. Returns None if both tries fail."""
-    for attempt in (1, 2):
-        try:
-            details = extractor.invoke({"question": question, "reply": reply})
-            if details is not None:
-                if re.search(r"[\u0900-\u097F]", reply):
-                    details.language = "hi"  # Devanagari script is always Hindi
-                return details
-            print(f"  [LLM try {attempt} returned nothing]")
-        except Exception as error:  # network, quota or invalid output: treat them all the same
-            print(f"  [LLM try {attempt} failed: {type(error).__name__}]")
-    return None
+    """Turn a reply into CallDetails. Returns None if the LLM failed twice."""
+    details = ask_llm(extractor, {"question": question, "reply": reply})
+    if details is not None and re.search(r"[\u0900-\u097F]", reply):
+        details.language = "hi"  # Devanagari script is always Hindi
+    return details
 
 
 def find_visit(conn, visit_id):
@@ -91,7 +86,7 @@ def save_details(conn, visit_id, found):
     return [name for name, value in (("problem", problem), ("landmark", landmark)) if not value]
 
 
-def collect_details(conn, visit_id, phone, extractor, rescheduling):
+def collect_details(conn, visit_id, phone, extractor, faq, rescheduling):
     """Talk to the customer. rescheduling is True if they pressed 3, False if they pressed 1."""
     customer_id, language, current_slot = find_visit(conn, visit_id)
     text = MESSAGES[language]
@@ -107,6 +102,9 @@ def collect_details(conn, visit_id, phone, extractor, rescheduling):
             "UPDATE visits SET is_urgent = TRUE, problem = COALESCE(problem, %s) WHERE id = %s", (reply, visit_id)
         )
         return to_human("urgent", "danger", reason)
+
+    def set_do_not_call():
+        conn.execute("UPDATE customers SET do_not_call = TRUE WHERE id = %s", (customer_id,))
 
     if rescheduling:
         slots = free_slots(conn)
@@ -134,9 +132,14 @@ def collect_details(conn, visit_id, phone, extractor, rescheduling):
                 return to_human("no_answer", "human", "Stopped answering while giving details.")
             continue
 
-        # 1. Safety first, before the LLM
+        # 1. Keyword checks, which work even if the LLM is down. Danger comes first.
+        no_more_calls = says_do_not_call(reply)
+        if no_more_calls:
+            set_do_not_call()
         if has_danger(reply):
             return urgent(reply, "Danger keyword in the reply.")
+        if no_more_calls:
+            return to_human("do_not_call", "goodbye", "Asked for no more calls; a human decides about the visit.")
 
         # 2. Understand the reply
         found = extract(extractor, question, reply)
@@ -148,14 +151,20 @@ def collect_details(conn, visit_id, phone, extractor, rescheduling):
         if found.is_urgent:
             return urgent(reply, "LLM marked the reply as dangerous.")
         if found.intent == "do_not_call":
-            conn.execute("UPDATE customers SET do_not_call = TRUE WHERE id = %s", (customer_id,))
+            set_do_not_call()
             return to_human("do_not_call", "goodbye", "Asked for no more calls; a human decides about the visit.")
         if found.intent == "cancel":
             return to_human("cancel_request", "human", "Asked to cancel in words; a human should check first.")
-        if found.intent == "question":
-            return to_human("question", "human", "Asked a question; answers come with RAG in Stage 4.")
 
         missing = save_details(conn, visit_id, found)
+
+        if found.intent == "question":
+            answer, reason = faq.answer(found.question or reply, language)
+            if answer is None:
+                return to_human("question", "unknown", reason)
+            phone.say(answer)
+            if not (found.problem or found.landmark or found.preferred_slot or found.needs_clarification):
+                continue  # only a question, so go back to what we were asking
 
         # 4. "I will not be home" overrides the earlier confirmation
         opening = ""

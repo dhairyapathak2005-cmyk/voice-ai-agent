@@ -1,7 +1,7 @@
 # Voice AI Agent
 
 Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3).**
+Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4).**
 
 ## Setup (Windows PowerShell)
 
@@ -67,7 +67,29 @@ python -m pytest -m real_llm   # one real Gemini call
 | "I will not be home" | Frees the slot and offers other free slots |
 | Burning smell, smoke, spark, shock | Safety message, `is_urgent` is set, human |
 | "Do not call me again" | Sets `do_not_call`; a human decides about the visit |
-| LLM fails twice | Human |
+| Asks a question | Answers from the FAQ, or a human if it is not there |
+| LLM fails twice | Human (a rate limit waits up to 40 seconds before the retry) |
 
 The model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `.env` to change it.
 `data/fine_tuning.jsonl` has 10 sample training examples in the same JSON format.
+
+## RAG: answering questions
+
+`data/faq.json` has 15 entries, each with the question in English, Hindi and
+Hinglish and a written answer in English and Hindi. It has the visit charge,
+but no total repair cost, because that depends on the fault.
+
+1. **Search:** a small multilingual model turns the question into numbers, and
+   ChromaDB finds the 3 closest entries.
+2. **Choose:** Gemini picks the one entry that answers the question, or none.
+3. **Answer:** Python reads out that entry's written answer in the customer's
+   language. If there is none, it says so and sends the customer to a human.
+
+Gemini never writes the answer itself, so it cannot invent a price.
+
+If there is a D: drive, the search model (about 0.5 GB) is saved in
+`D:\ai-cache\huggingface`; otherwise in the default Hugging Face folder.
+
+```powershell
+python -m app.demo_details --questions   # real Gemini; changes are undone
+```

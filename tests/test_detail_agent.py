@@ -3,11 +3,12 @@ import json
 from pathlib import Path
 
 import pytest
+from langchain_core.exceptions import ModelRateLimitError
 
 from app.detail_agent import MESSAGES, collect_details, extract
+from app.keywords import has_danger, says_do_not_call
 from app.llm import CallDetails, make_extractor
 from app.phone import ScriptedPhone
-from app.safety import has_danger
 from app.visits import free_slots, move_visit, set_status
 
 VISIT = 2  # English customer, booked 9-11. Free slots in the mock data: 2-4 and 4-6.
@@ -29,6 +30,14 @@ class FakeLLM:
         return answer
 
 
+class FakeFaq:
+    def __init__(self, answer=None):
+        self.result = (answer, "test reason")
+
+    def answer(self, question, language):
+        return self.result
+
+
 def said(intent="give_details", **fields):
     return CallDetails(**{"language": "en", "is_urgent": False, "needs_clarification": False, "intent": intent, **fields})
 
@@ -37,11 +46,11 @@ ALL = {"problem": "Not cooling", "landmark": "City Mall"}
 VAGUE = said(needs_clarification=True, **ALL)
 
 
-def run(conn, replies, llm, rescheduling=False):
+def run(conn, replies, llm, rescheduling=False, faq=None):
     if not rescheduling:
         set_status(conn, VISIT, "confirmed")  # they pressed 1
     phone = ScriptedPhone(replies)
-    return collect_details(conn, VISIT, phone, llm, rescheduling), phone
+    return collect_details(conn, VISIT, phone, llm, faq or FakeFaq(), rescheduling), phone
 
 
 def saved(conn):
@@ -175,10 +184,64 @@ def test_do_not_call_again(conn):
     assert saved(conn) == ("needs_human", "9-11")
 
 
-@pytest.mark.parametrize("intent, outcome", [("cancel", "cancel_request"), ("question", "question")])
-def test_other_requests_go_to_human(conn, intent, outcome):
-    result, _ = run(conn, ["..."], FakeLLM(said(intent)))
-    assert (result.outcome, result.next_step) == (outcome, "human")
+def test_do_not_call_works_when_the_llm_is_down(conn):
+    llm = FakeLLM(TimeoutError(), TimeoutError())
+    result, _ = run(conn, ["mujhe dobara call mat karna"], llm)
+    assert result.outcome == "do_not_call"
+    assert llm.calls == 0
+    assert conn.execute("SELECT do_not_call FROM customers WHERE id = 2").fetchone() == (True,)
+
+
+def test_danger_and_do_not_call_together(conn):
+    result, _ = run(conn, ["It gave me a shock. Do not call me again"], FakeLLM())
+    assert result.outcome == "urgent"
+    assert conn.execute("SELECT do_not_call FROM customers WHERE id = 2").fetchone() == (True,)
+
+
+@pytest.mark.parametrize("reply", [
+    "Do not call me again", "Don't call me", "don\u2019t call me anymore", "Stop calling me", "never call me again",
+    "Come at 4 but do not call me again", "mujhe dobara call mat karna", "phone mat karo", "call na karein",
+    "call nahi karna phir", "मुझे दोबारा कॉल मत करना", "फ़ोन मत करो", "फोन मत कीजिए", "अब कॉल न करें",
+])
+def test_do_not_call_words(reply):
+    assert says_do_not_call(reply)
+
+
+@pytest.mark.parametrize("reply", [
+    "Please call me again", "Do not call me before 10", "Why don't you call me tomorrow", "Don't call the electrician",
+    "subah call mat karna", "aane se pehle call karna", "सुबह 10 बजे से पहले कॉल मत करना", "आने से पहले कॉल करना",
+])
+def test_calls_are_still_allowed(reply):
+    assert not says_do_not_call(reply)
+
+
+def test_cancel_in_words_goes_to_human(conn):
+    result, _ = run(conn, ["..."], FakeLLM(said("cancel")))
+    assert (result.outcome, result.next_step) == ("cancel_request", "human")
+
+
+# Questions (Stage 4). tests/test_rag.py tests the answers themselves.
+def test_known_answer_then_back_to_the_details(conn):
+    llm = FakeLLM(said("question", question="Visit charge?"), said(**ALL))
+    result, phone = run(conn, ["visit charge?", "..."], llm, faq=FakeFaq("It is 299 rupees."))
+    assert phone.spoken[1] == "It is 299 rupees."
+    assert phone.spoken[2] == phone.spoken[0]  # the same detail question again
+    assert result.outcome == "completed"
+
+
+def test_question_with_details_keeps_the_details(conn):
+    llm = FakeLLM(said("question", question="Visit charge?", preferred_slot="4-6", **ALL))
+    result, phone = run(conn, ["..."], llm, faq=FakeFaq("It is 299 rupees."))
+    assert phone.spoken[1] == "It is 299 rupees."
+    assert result.outcome == "completed"
+    assert saved(conn) == ("rescheduled", "4-6")
+
+
+# Case 7
+def test_unknown_answer_goes_to_human(conn):
+    result, phone = run(conn, ["repair cost?"], FakeLLM(said("question")), faq=FakeFaq(None))
+    assert (result.outcome, result.next_step) == ("question", "human")
+    assert phone.spoken[-1] == EN["unknown"]
 
 
 def test_llm_fails_once_then_works(conn):
@@ -195,6 +258,23 @@ def test_llm_fails_twice_goes_to_human(conn, failure):
     assert (result.outcome, result.next_step) == ("llm_failed", "human")
     assert llm.calls == 2
     assert conn.execute("SELECT raw_input FROM call_responses").fetchone() == ("my reply",)
+
+
+@pytest.mark.parametrize("message, seconds", [
+    ("429 RESOURCE_EXHAUSTED. Please retry in 12.5s.", 12.5),
+    ("{'@type': 'RetryInfo', 'retryDelay': '31s'}", 31),
+    ("Please retry in 3600s.", 40),  # never longer than 40 seconds
+    ("Please retry in 500ms.", 0.5),
+    ("429 with no suggestion", None),
+])
+def test_rate_limit_waits_as_suggested(waits, message, seconds):
+    assert extract(FakeLLM(ModelRateLimitError(message), said()), "?", "hi") is not None
+    assert waits == ([] if seconds is None else [seconds])
+
+
+def test_no_wait_for_other_errors_or_after_the_last_try(waits):
+    assert extract(FakeLLM(TimeoutError("retry in 9s"), ModelRateLimitError("Please retry in 9s")), "?", "hi") is None
+    assert waits == []
 
 
 def test_devanagari_reply_is_always_hindi():

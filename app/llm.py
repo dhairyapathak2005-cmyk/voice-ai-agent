@@ -1,8 +1,11 @@
-"""Gemini, through LangChain: turns a customer's reply into structured data."""
+"""Gemini, through LangChain, with structured output and one retry."""
 import os
+import re
+import time
 from typing import Literal, Optional
 
 from dotenv import load_dotenv
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
@@ -11,6 +14,7 @@ load_dotenv()
 os.environ["LANGSMITH_TRACING"] = "false"  # tracing stays off until Stage 7
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+MAX_WAIT_SECONDS = 40
 
 
 class CallDetails(BaseModel):
@@ -27,6 +31,7 @@ class CallDetails(BaseModel):
     intent: Literal["give_details", "not_home", "cancel", "do_not_call", "question", "other"] = Field(
         description="The main purpose of the reply."
     )
+    question: Optional[str] = Field(None, description="The customer's question, in short English. Null if they asked nothing.")
     is_urgent: bool = Field(description="True only for a safety danger: burning smell, smoke, sparks, shock or fire.")
     needs_clarification: bool = Field(
         description="True only if the customer mentioned a time that does not clearly match exactly one slot."
@@ -47,14 +52,48 @@ Intent:
 - not_home: will not be at home for the visit
 - cancel: does not want the repair visit any more
 - do_not_call: does not want any more calls
-- question: asks something, such as a price
+- question: asks something, such as a price, even if they also give details
 - give_details: gives the problem, landmark or time
 - other: anything else"""),
     ("human", "The agent asked: {question}\nThe customer replied: {reply}"),
 ])
 
 
-def make_extractor():
-    """prompt -> Gemini -> CallDetails. We do our own single retry, so LangChain's is off."""
+def make_chain(prompt, schema):
+    """prompt -> Gemini -> schema. ask_llm() does the single retry, so LangChain's is off."""
     model = ChatGoogleGenerativeAI(model=MODEL, timeout=30, max_retries=0)
-    return PROMPT | model.with_structured_output(CallDetails)
+    return prompt | model.with_structured_output(schema)
+
+
+def make_extractor():
+    return make_chain(PROMPT, CallDetails)
+
+
+def suggested_wait(error):
+    """Seconds to wait before the retry. Only a rate limit needs a wait, 40 seconds at most."""
+    if not isinstance(error, ModelRateLimitError):
+        return 0
+    # Google writes "Please retry in 12.3s" and "'retryDelay': '12s'"
+    match = re.search(r"(?:retry in |retryDelay\W+)(\d+(?:\.\d+)?)\s*(ms|s)\b", str(error))
+    if match is None:
+        return 0
+    seconds = float(match[1]) / (1000 if match[2] == "ms" else 1)
+    return min(seconds, MAX_WAIT_SECONDS)
+
+
+def ask_llm(chain, inputs):
+    """Run a chain, with one retry. Returns None if both tries fail."""
+    for attempt in (1, 2):
+        wait = 0
+        try:
+            answer = chain.invoke(inputs)
+            if answer is not None:
+                return answer
+            print(f"  [LLM try {attempt} returned nothing]")
+        except Exception as error:  # network, quota or invalid output
+            wait = suggested_wait(error)
+            print(f"  [LLM try {attempt} failed: {type(error).__name__}]")
+        if attempt == 1 and wait:
+            print(f"  [Waiting {wait:.0f} seconds before the retry]")
+            time.sleep(wait)
+    return None
