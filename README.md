@@ -161,7 +161,13 @@ warning and the calls continue. Runs without `--save` write nothing to MongoDB.
 
 Tracing is off unless you add `--trace`. Only the scripted mock customers can be traced.
 
+`LANGSMITH_ENDPOINT` in `.env` depends on the region of your LangSmith account.
+For AWS US it is `https://aws.api.smith.langchain.com`. For the default US region,
+leave it out. A wrong region gives "403 Forbidden", even if the key is correct.
+
 ```powershell
 python -m app.run_all --real-llm --trace    # the whole graph with real Gemini
 python -m app.run_all --fail-demo --trace   # invalid model name: error, retry, then a human
 ```
+
+The two shared traces: [docs/langsmith_traces.md](docs/langsmith_traces.md)

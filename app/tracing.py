@@ -11,7 +11,7 @@ from langsmith import Client, trace, tracing_context
 def traced_run(name, tags, run_id, inputs):
     """Put everything inside the "with" block into one trace, and finish the upload before leaving."""
     project = os.getenv("LANGSMITH_PROJECT", "voice-ai-agent")
-    client = Client(omit_traced_runtime_info=True)  # no details about this computer
+    client = Client(omit_traced_runtime_info=True)  # fewer details about this computer
     try:
         next(iter(client.list_projects(limit=1)), None)  # check the key before making any calls
     except Exception as error:
