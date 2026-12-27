@@ -7,7 +7,9 @@ from dataclasses import dataclass, field
 
 from app.keywords import has_danger, says_do_not_call
 from app.llm import CallDetails, ask_llm
-from app.visits import free_slot, free_slots, move_visit, save_response, set_status
+from app.visits import free_slot, free_slots, move_visit, save_response, send_to_human, set_status
+
+MAX_QUESTIONS = 5  # the next question goes to a human, so a call cannot go on forever
 
 MESSAGES = {
     "en": {
@@ -93,7 +95,7 @@ def collect_details(conn, visit_id, phone, extractor, faq, rescheduling):
     extracted = []
 
     def to_human(outcome, message, reason):
-        set_status(conn, visit_id, "needs_human")
+        send_to_human(conn, visit_id, reason)
         phone.say(text[message])
         return DetailResult(outcome, "human", reason, extracted)
 
@@ -118,6 +120,7 @@ def collect_details(conn, visit_id, phone, extractor, faq, rescheduling):
     slot_not_home = None       # the slot they said they will not be home for
     slot_failures = 0          # replies that did not give a usable slot
     no_answers = 0
+    questions = 0
     asked_missing = None
     attempt = 0
 
@@ -159,6 +162,9 @@ def collect_details(conn, visit_id, phone, extractor, faq, rescheduling):
         missing = save_details(conn, visit_id, found)
 
         if found.intent == "question":
+            questions += 1
+            if questions > MAX_QUESTIONS:
+                return to_human("too_many_questions", "human", f"Asked more than {MAX_QUESTIONS} questions.")
             answer, reason = faq.answer(found.question or reply, language)
             if answer is None:
                 return to_human("question", "unknown", reason)

@@ -237,6 +237,13 @@ def test_question_with_details_keeps_the_details(conn):
     assert saved(conn) == ("rescheduled", "4-6")
 
 
+def test_sixth_question_goes_to_human(conn):
+    llm = FakeLLM(*[said("question")] * 6)
+    result, phone = run(conn, ["?"] * 6, llm, faq=FakeFaq("An answer."))
+    assert (result.outcome, result.next_step) == ("too_many_questions", "human")
+    assert phone.spoken.count("An answer.") == 5
+
+
 # Case 7
 def test_unknown_answer_goes_to_human(conn):
     result, phone = run(conn, ["repair cost?"], FakeLLM(said("question")), faq=FakeFaq(None))

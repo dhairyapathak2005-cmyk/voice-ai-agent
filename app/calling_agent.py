@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from app.db import connect_postgres
 from app.phone import TypedPhone
-from app.visits import free_slot, save_response, set_status
+from app.visits import free_slot, save_response, send_to_human, set_status
 
 MAX_WRONG_KEYS = 3  # first try + 2 repeats of the menu
 MAX_NO_ANSWERS = 2  # first call + 1 retry
@@ -68,8 +68,9 @@ def call_customer(conn, visit_id, phone):
     messages = MESSAGES[language]
 
     if do_not_call:
-        set_status(conn, visit_id, "needs_human")
-        return CallResult("do_not_call", "human", "Customer asked not to be called, so no call was made.")
+        reason = "Customer asked not to be called, so no call was made."
+        send_to_human(conn, visit_id, reason)
+        return CallResult("do_not_call", "human", reason)
 
     attempt = 0
     wrong_keys = 0
@@ -89,9 +90,9 @@ def call_customer(conn, visit_id, phone):
                 set_status(conn, visit_id, "cancelled")
                 free_slot(conn, visit_id, "Customer cancelled")
             elif wrong_keys == MAX_WRONG_KEYS:
-                set_status(conn, visit_id, "needs_human")
+                send_to_human(conn, visit_id, f"Wrong key {wrong_keys} times.")
             elif no_answers == MAX_NO_ANSWERS:
-                set_status(conn, visit_id, "unconfirmed")
+                send_to_human(conn, visit_id, f"No answer {no_answers} times.", status="unconfirmed")
 
         if response_type == "confirm":
             phone.say(messages["confirm"].format(slot=slot))
@@ -107,7 +108,7 @@ def call_customer(conn, visit_id, phone):
             phone.say(messages["human"])
             return CallResult("wrong_key", "human", f"Wrong key {wrong_keys} times.")
         if no_answers == MAX_NO_ANSWERS:
-            return CallResult("no_answer", "human", f"No answer {no_answers} times; slot kept.")
+            return CallResult("no_answer", "human", f"No answer {no_answers} times.")
         if response_type == "wrong_key":
             phone.say(messages["wrong_key"])
 

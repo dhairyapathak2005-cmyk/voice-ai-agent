@@ -24,7 +24,10 @@ CREATE TABLE visits (
     landmark     TEXT,
     is_urgent    BOOLEAN NOT NULL DEFAULT FALSE,
     status       TEXT NOT NULL DEFAULT 'pending'
-                 CHECK (status IN ('pending', 'confirmed', 'unconfirmed', 'cancelled', 'rescheduled', 'needs_human'))
+                 CHECK (status IN ('pending', 'confirmed', 'unconfirmed', 'cancelled', 'rescheduled', 'needs_human')),
+    human_reason     TEXT,  -- why a call ended with a human
+    decision         TEXT CHECK (decision IN ('keep', 'free', 'human')),  -- set by the decision agent
+    decision_reason  TEXT
 );
 
 CREATE TABLE waiting_list (
@@ -34,7 +37,9 @@ CREATE TABLE waiting_list (
     problem         TEXT,
     preferred_slot  TEXT CHECK (preferred_slot IN ('9-11', '11-1', '2-4', '4-6')),  -- NULL = any slot
     status          TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'scheduled')),
-    added_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    added_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    visit_id        INT UNIQUE REFERENCES visits(id),  -- the visit created for them, once scheduled
+    decision_reason TEXT
 );
 
 -- One row for every reply, including wrong keys and unanswered calls.

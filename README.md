@@ -1,7 +1,7 @@
 # Voice AI Agent
 
 Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4).**
+Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3), RAG (4), decision agent (5).**
 
 ## Setup (Windows PowerShell)
 
@@ -67,7 +67,7 @@ python -m pytest -m real_llm   # one real Gemini call
 | "I will not be home" | Frees the slot and offers other free slots |
 | Burning smell, smoke, spark, shock | Safety message, `is_urgent` is set, human |
 | "Do not call me again" | Sets `do_not_call`; a human decides about the visit |
-| Asks a question | Answers from the FAQ, or a human if it is not there |
+| Asks a question | Answers from the FAQ, or a human if it is not there (or after 5 questions) |
 | LLM fails twice | Human (a rate limit waits up to 40 seconds before the retry) |
 
 The model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `.env` to change it.
@@ -93,3 +93,26 @@ If there is a D: drive, the search model (about 0.5 GB) is saved in
 ```powershell
 python -m app.demo_details --questions   # real Gemini; changes are undone
 ```
+
+## Decision agent
+
+Plain Python rules, no LLM. Run it once, after all the calls are finished.
+
+```powershell
+python -m app.decision_agent   # decides, saves and prints for real
+python -m app.demo_decision    # 10 scripted calls, then decides twice; no quota, changes are undone
+```
+
+| Visit | Decision |
+|---|---|
+| Urgent | `human`, at the top of the list; slot kept |
+| Cancelled | `free` |
+| do_not_call, no answer, unclear, unknown question, LLM failure, unfinished call | `human`; slot kept if there is one |
+| Confirmed or rescheduled, with a slot | `keep` |
+
+Then the free slots are filled from the waiting list, longest waiting first.
+A customer with no preferred slot takes one that nobody else waiting wants, if possible.
+The new visit stays `pending`, because that customer has not been called yet.
+
+Everything happens in one transaction, and only one run can happen at a time.
+Running it again gives the same result.

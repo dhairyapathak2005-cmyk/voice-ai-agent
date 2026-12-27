@@ -13,6 +13,11 @@ def set_status(conn, visit_id, status):
     conn.execute("UPDATE visits SET status = %s WHERE id = %s", (status, visit_id))
 
 
+def send_to_human(conn, visit_id, reason, status="needs_human"):
+    """The decision agent reads this reason later."""
+    conn.execute("UPDATE visits SET status = %s, human_reason = %s WHERE id = %s", (status, reason, visit_id))
+
+
 def free_slot(conn, visit_id, reason):
     conn.execute(
         "UPDATE schedule SET status = 'cancelled', reason = %s WHERE visit_id = %s AND status = 'booked'",
