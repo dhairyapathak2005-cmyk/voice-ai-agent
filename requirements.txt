@@ -1,0 +1,4 @@
+psycopg[binary]==3.3.11
+pymongo==4.20.3
+python-dotenv==1.2.5
+pytest==9.2.0

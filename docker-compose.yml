@@ -1,0 +1,37 @@
+# Local demo databases. Ports are open to this computer only (127.0.0.1).
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: voice-agent-postgres
+    # Indian time, so "tomorrow" is correct even just after midnight
+    command: postgres -c timezone=Asia/Kolkata
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_PASSWORD: voice
+      POSTGRES_DB: voice_agent
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "voice", "-d", "voice_agent"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:8.0
+    container_name: voice-agent-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+volumes:
+  postgres_data:
+  mongo_data:
