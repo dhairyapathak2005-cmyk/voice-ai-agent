@@ -23,7 +23,7 @@ CREATE TABLE visits (
     problem      TEXT,
     landmark     TEXT,
     status       TEXT NOT NULL DEFAULT 'pending'
-                 CHECK (status IN ('pending', 'confirmed', 'cancelled', 'rescheduled', 'needs_human'))
+                 CHECK (status IN ('pending', 'confirmed', 'unconfirmed', 'cancelled', 'rescheduled', 'needs_human'))
 );
 
 CREATE TABLE waiting_list (

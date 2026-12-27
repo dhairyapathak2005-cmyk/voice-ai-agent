@@ -1,24 +1,8 @@
-"""Stage 1 tests. They need the Docker databases to be running.
-
-Each test rebuilds the mock data inside a transaction and then undoes it,
-so running the tests never changes your saved data.
-"""
+"""Stage 1 tests: tables, mock data and the double-booking rule."""
 import psycopg
 import pytest
 
-from app.db import connect_mongo, connect_postgres, read_sql
-from app.setup_db import rebuild
-
-
-@pytest.fixture
-def conn():
-    connection = connect_postgres()
-    try:
-        rebuild(connection)
-        yield connection
-    finally:
-        connection.rollback()
-        connection.close()
+from app.db import connect_mongo, read_sql
 
 
 def new_visit(conn):

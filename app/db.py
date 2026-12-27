@@ -15,8 +15,8 @@ POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://voice:voice@127.0.0.1:543
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://127.0.0.1:27017")
 
 
-def connect_postgres():
-    return psycopg.connect(POSTGRES_URL, connect_timeout=5)
+def connect_postgres(autocommit=False):
+    return psycopg.connect(POSTGRES_URL, connect_timeout=5, autocommit=autocommit)
 
 
 def connect_mongo():
