@@ -22,6 +22,7 @@ CREATE TABLE visits (
     appliance    TEXT NOT NULL,
     problem      TEXT,
     landmark     TEXT,
+    is_urgent    BOOLEAN NOT NULL DEFAULT FALSE,
     status       TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'confirmed', 'unconfirmed', 'cancelled', 'rescheduled', 'needs_human'))
 );

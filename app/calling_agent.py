@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from app.db import connect_postgres
 from app.phone import TypedPhone
+from app.visits import free_slot, save_response, set_status
 
 MAX_WRONG_KEYS = 3  # first try + 2 repeats of the menu
 MAX_NO_ANSWERS = 2  # first call + 1 retry
@@ -57,25 +58,6 @@ def find_visit(conn, visit_id):
     return row
 
 
-def save_response(conn, visit_id, attempt, response_type, raw_input):
-    conn.execute(
-        "INSERT INTO call_responses (visit_id, attempt, response_type, raw_input) VALUES (%s, %s, %s, %s)",
-        (visit_id, attempt, response_type, raw_input),
-    )
-
-
-def set_status(conn, visit_id, status):
-    conn.execute("UPDATE visits SET status = %s WHERE id = %s", (status, visit_id))
-
-
-def free_slot(conn, visit_id):
-    conn.execute(
-        "UPDATE schedule SET status = 'cancelled', reason = 'Customer cancelled' "
-        "WHERE visit_id = %s AND status = 'booked'",
-        (visit_id,),
-    )
-
-
 def call_customer(conn, visit_id, phone):
     """Call one customer and return a CallResult.
 
@@ -105,7 +87,7 @@ def call_customer(conn, visit_id, phone):
                 set_status(conn, visit_id, "confirmed")
             elif response_type == "cancel":
                 set_status(conn, visit_id, "cancelled")
-                free_slot(conn, visit_id)
+                free_slot(conn, visit_id, "Customer cancelled")
             elif wrong_keys == MAX_WRONG_KEYS:
                 set_status(conn, visit_id, "needs_human")
             elif no_answers == MAX_NO_ANSWERS:

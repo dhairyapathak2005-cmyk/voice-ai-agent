@@ -1,7 +1,7 @@
 # Voice AI Agent
 
 Confirms home appliance repair visits by phone (text simulation, mock data only).
-Built in stages. **Done so far: databases and mock data (1), calling agent (2).**
+Built in stages. **Done so far: databases and mock data (1), calling agent (2), detail agent (3).**
 
 ## Setup (Windows PowerShell)
 
@@ -47,3 +47,27 @@ When typing, press Enter on an empty line for "no answer".
 | Marked do_not_call | needs_human | kept | human, no call made |
 
 Every reply is one row in `call_responses`.
+
+## Detail agent
+
+Collects the problem, landmark and time slot in Hindi, English or Hinglish.
+Gemini (through LangChain) only turns each reply into JSON. Python rules decide.
+
+```powershell
+python -m app.talk 1           # you play the customer; saves for real
+python -m app.demo_details     # scripted calls with real Gemini; changes are undone
+python -m pytest               # fake LLM, uses no quota
+python -m pytest -m real_llm   # one real Gemini call
+```
+
+| Customer | What happens |
+|---|---|
+| Vague time | Offers the free slots once, then a human |
+| Slot is full | Says so and offers the free slots |
+| "I will not be home" | Frees the slot and offers other free slots |
+| Burning smell, smoke, spark, shock | Safety message, `is_urgent` is set, human |
+| "Do not call me again" | Sets `do_not_call`; a human decides about the visit |
+| LLM fails twice | Human |
+
+The model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `.env` to change it.
+`data/fine_tuning.jsonl` has 10 sample training examples in the same JSON format.
