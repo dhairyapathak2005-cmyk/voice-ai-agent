@@ -5,3 +5,5 @@ __pycache__/
 # The assignment PDF is the company's document
 *.pdf
 !docs/integration_design.pdf
+# The demo video is on Google Drive
+*.mp4

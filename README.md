@@ -12,7 +12,7 @@ It is a **text simulation with mock data only**: no real phone calls.
 
 | Item | Where |
 |---|---|
-| Demo video (3 minutes) | _Link to be added_ |
+| Demo video (3 minutes) | [Watch on Google Drive](https://drive.google.com/file/d/1UFpYLx2pxjw6Gif5kHa4IJa91Ju5tfGf/view?usp=sharing) |
 | Flow diagram | [docs/flow_diagram.png](docs/flow_diagram.png) and [Mermaid text](docs/flow_diagram.mmd) |
 | Integration design (one page) | [docs/integration_design.md](docs/integration_design.md) and [PDF](docs/integration_design.pdf) |
 | Results for the 8 test cases | [docs/test_results.md](docs/test_results.md) |
